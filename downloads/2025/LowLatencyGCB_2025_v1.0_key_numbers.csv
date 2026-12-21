@@ -1,0 +1,10 @@
+﻿edition,period,quantity,value,uncertainty,unit,note
+2025,January-December 2025,Atmospheric CO2 growth rate,2.06,0.09,ppm yr-1,NOAA marine boundary layer. 45% below 2024 (3.76 ± 0.09)
+2025,January-December 2025,Fossil CO2 emissions,10.38,,GtC yr-1,Range of the two estimates: 10.34-10.42. 0.7% above 2024
+2025,January-December 2025,"Net land sink, bottom-up (DGVMs)",2.04,0.24,GtC yr-1,Mean of 3 models
+2025,January-December 2025,"Net land sink, top-down (OCO-2 inversions)",2.68,0.20,GtC yr-1,Mean of 4 inversions
+2025,January-December 2025,"Net land sink, mean of both",2.36,0.36,GtC yr-1,2.81 ± 0.38 above 2024
+2025,January-December 2025,"Ocean sink, bottom-up (emulators)",3.15,0.65,GtC yr-1,Mean of the emulators
+2025,January-December 2025,"Ocean sink, top-down (OCO-2 inversions)",3.06,0.32,GtC yr-1,Mean of 4 inversions
+2025,January-December 2025,"Ocean sink, mean of both",3.11,0.36,GtC yr-1,
+2025,January-December 2025,"Budget imbalance, bottom-up",0.81,0.69,GtC yr-1,

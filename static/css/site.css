@@ -226,6 +226,11 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .content tbody th { font-weight: 600; }
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0 20px; }
 .content .table-scroll > table { margin: 0; min-width: 36em; }
+@media (min-width: 768px) and (max-width: 1199px) {
+  .content .editions-table { font-size: 13px; }
+  .content .editions-table th, .content .editions-table td { padding: 10px 7px; }
+  .content .table-scroll > table.editions-table { min-width: 0; }
+}
 @media (max-width: 767px) {
   /* key numbers: quantity and value on one line, the note below, so nothing is cut off */
   .content .table-scroll > table.glance { min-width: 0; display: block; font-size: 17px; }
@@ -240,6 +245,7 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
   .content .table-scroll > table.editions-table { min-width: 44em; }
 }
 .content table.glance td:nth-child(2) { white-space: nowrap; }
+.nb { white-space: nowrap; }
 .notice { background: #F5F1E4; border-left: 4px solid var(--yellow); padding: 10px 16px; font-size: 17px; font-weight: 400; }
 @media (max-width: 768px) { .content { padding: 20px; } }
 

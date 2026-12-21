@@ -1,0 +1,10 @@
+﻿edition,period,quantity,value,uncertainty,unit,note
+2023,January-December 2023,Atmospheric CO2 growth rate,2.82,0.08,ppm yr-1,"NOAA marine boundary layer. Mauna Loa: 3.37 ± 0.11, a record high"
+2023,January-December 2023,Fossil CO2 emissions,10.20,0.05,GtC yr-1,0.1% to 1.1% above 2022
+2023,January-December 2023,"Net land sink, bottom-up (DGVMs)",0.14,0.28,GtC yr-1,Mean of 3 models
+2023,January-December 2023,"Net land sink, top-down (OCO-2 inversions)",0.73,0.30,GtC yr-1,One inversion (CAMS)
+2023,January-December 2023,"Net land sink, mean of both",0.44,0.21,GtC yr-1,Weakest since 2003
+2023,January-December 2023,"Ocean sink, bottom-up (emulators)",2.60,0.72,GtC yr-1,Mean of the emulators
+2023,January-December 2023,"Ocean sink, top-down (OCO-2 inversions)",2.33,0.20,GtC yr-1,One inversion (CAMS)
+2023,January-December 2023,"Ocean sink, mean of both",,,GtC yr-1,Not given in the paper
+2023,January-December 2023,"Budget imbalance, bottom-up",1.26,,GtC yr-1,0.09 with the Mauna Loa growth rate
