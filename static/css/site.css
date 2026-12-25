@@ -218,30 +218,31 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .content hr { border: 0; border-top: 2px solid #d3d8e0; margin: 25px 0; }
 .content .intro { margin-bottom: 20px; }
 .page-about .content .intro { margin-top: 20px; margin-bottom: 60px; }
-.content table { border-collapse: collapse; width: 100%; font-size: 16px; margin: 10px 0 20px; }
-.content th, .content td { padding: 15px; text-align: left; vertical-align: top; }
-.content thead th { background: var(--slate); color: #fff; font-weight: 500; }
-.content tbody tr:nth-child(odd) td, .content tbody tr:nth-child(odd) th { background: #f4f4f5; }
-.content tbody tr:nth-child(even) td, .content tbody tr:nth-child(even) th { background: #dee1e7; }
-.content tbody th { font-weight: 600; }
+/* tables as in the papers: rules in the accent colour above, below and under the header, no fills */
+.content table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 17px; line-height: 23px; margin: 10px 0 20px; border-top: 2px solid var(--yellow); border-bottom: 2px solid var(--yellow); }
+.content th, .content td { padding: 11px 22px 11px 0; text-align: left; vertical-align: top; }
+.content th:last-child, .content td:last-child { padding-right: 0; }
+.content thead th { font-weight: 600; vertical-align: bottom; border-bottom: 1px solid var(--yellow); }
+.content tbody tr + tr > * { border-top: 1px solid #e6e4da; }
+.content tbody th { font-weight: 500; }
 .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 10px 0 20px; }
 .content .table-scroll > table { margin: 0; min-width: 36em; }
 @media (min-width: 768px) and (max-width: 1199px) {
-  .content .editions-table { font-size: 13px; }
-  .content .editions-table th, .content .editions-table td { padding: 10px 7px; }
+  .content .editions-table { font-size: 14px; line-height: 19px; }
+  .content .editions-table th, .content .editions-table td { padding: 9px 10px 9px 0; }
   .content .table-scroll > table.editions-table { min-width: 0; }
 }
 @media (max-width: 767px) {
   /* key numbers: quantity and value on one line, the note below, so nothing is cut off */
   .content .table-scroll > table.glance { min-width: 0; display: block; font-size: 17px; }
   .glance thead { display: none; } .glance tbody { display: block; }
-  .content .glance tr { display: grid; grid-template-columns: 1fr auto; padding: 12px 14px; }
-  .content .glance tr:nth-child(odd) { background: #f4f4f5; } .content .glance tr:nth-child(even) { background: #dee1e7; }
-  .content .glance tbody tr th, .content .glance tbody tr td { padding: 0; background: none; }
+  .content .glance tr { display: grid; grid-template-columns: 1fr auto; padding: 12px 0; }
+  .content .glance tr + tr { border-top: 1px solid #e6e4da; }
+  .content .glance tbody tr > * { padding: 0; border: 0; }
   .content .glance tr td:nth-child(2) { padding-left: 12px; font-weight: 500; }
   .content .glance tr td:nth-child(3) { grid-column: 1 / -1; margin-top: 6px; font-size: 16px; }
   /* wide table: the first column stays in place while the editions scroll */
-  .content .editions-table th:first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; }
+  .content .editions-table th:first-child { position: sticky; left: 0; z-index: 1; min-width: 104px; background: #fff; }
   .content .table-scroll > table.editions-table { min-width: 44em; }
 }
 .content table.glance td:nth-child(2) { white-space: nowrap; }
@@ -398,10 +399,10 @@ footer .foot-lines p + p a { border-bottom: 1px solid rgba(0, 0, 0, .35); }
 .viz-tip-note { margin-top: 6px; color: var(--meta); font-size: 13px; }
 .viz-note { font-size: 16px; color: var(--grey-text); margin: 10px 0 0; }
 .viz-table { margin-top: 10px; overflow-x: auto; }
-.viz-tbl { border-collapse: collapse; width: 100%; font-size: 15px; font-variant-numeric: tabular-nums; }
+.content .viz-tbl { font-size: 15px; line-height: 20px; margin: 0; font-variant-numeric: tabular-nums; }
 .viz-tbl caption { text-align: left; color: var(--meta); padding-bottom: 6px; }
-.viz-tbl th, .viz-tbl td { padding: 6px 8px; text-align: right; white-space: nowrap; }
-.content .viz-tbl th:first-child, .content .viz-tbl td:first-child { text-align: left; }
+.content .viz-tbl th, .content .viz-tbl td { padding: 6px 0 6px 16px; text-align: right; white-space: nowrap; }
+.content .viz-tbl th:first-child { text-align: left; padding-left: 0; }
 .viz-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; }
 @media (max-width: 900px) { .viz-pair { grid-template-columns: 1fr; gap: 0; } }
 

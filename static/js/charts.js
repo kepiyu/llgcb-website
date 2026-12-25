@@ -94,7 +94,7 @@
     return out;
   }
   function tickFmt(v, step) {
-    var d = step >= 1 ? 0 : step >= 0.1 ? 1 : 2;
+    var d = step >= 1 ? 0 : step >= 0.1 ? 1 : step >= 0.01 ? 2 : 3;
     return fmt(v, d);
   }
   function linear(d0, d1, r0, r1) {
