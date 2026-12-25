@@ -19,7 +19,7 @@
   --font-chart: Helvetica, Arial, sans-serif;   /* all text inside figures; the page itself stays in Gill Sans, as on the GCB site */
   /* chart roles: the colours of Fig. 1 in the 2025 paper */
   --c-fossil: #6f8d9c; --c-ocean: #2eaa93; --c-land: #75c434; --c-atm: #00befd; --c-imb: #cfcfcf;
-  --c-bu: #1f8a73; --c-td: #c26a1b; --c-comb: #222; --c-temp: #e39a2d;
+  --c-bu: #1f8a73; --c-td: #c26a1b; --c-comb: #222;
   --c-ink: #1d1d1b; --c-ink2: #52514e; --c-muted: #333; --c-grid: #e1e0d9; --c-axis: #c3c2b7; --c-surface: #ffffff;
 }
 
@@ -180,8 +180,13 @@ a:focus-visible, button:focus-visible, [tabindex]:focus-visible { outline: 3px s
 .shadowed.dark .text p.ref { color: #cfd3da; }
 
 /* paper figure on edition pages */
-.paper-figure { margin: 30px 0 40px; }
-.paper-figure img { display: block; max-width: 100%; max-height: 900px; width: auto; height: auto; margin: 0 auto; }
+/* the two figures of a paper side by side, whole, at most 760 high; the captions take the width of their figure */
+.fig-pair { display: grid; grid-template-columns: fit-content(48%) minmax(0, 1fr); gap: 0 44px; margin: 48px 0; }
+.paper-figure { margin: 0; }
+.content .paper-figure h2 { margin: 0 0 16px; }
+.paper-figure img { display: block; max-width: 100%; max-height: 760px; width: auto; height: auto; }
+.paper-figure h2, .paper-figure figcaption { width: 0; min-width: 100%; }
+@media (max-width: 767px) { .fig-pair { grid-template-columns: minmax(0, 1fr); gap: 44px; margin: 44px 0; } }
 .paper-figure a { cursor: zoom-in; }
 .paper-figure figcaption { font-size: 16px; font-weight: 400; color: var(--grey-text); margin-top: 10px; }
 .paper-figure .credit { color: var(--meta); }
@@ -353,11 +358,9 @@ footer .foot-lines p + p a { border-bottom: 1px solid rgba(0, 0, 0, .35); }
 .credits .what { display: inline; font-weight: 500; }
 .credits .what::after { content: "\A"; white-space: pre; }
 
-/* ------------------------------------------------------------------ charts (figures pages) */
-/* Charts. Spacing, the same in every block: 60 between blocks (48 on phones), 14 heading to legend, 16 legend to chart, 28 between charts, 50 between columns. */
-.fig-block { margin: 0 0 60px; }
-.fig-block:first-child { margin-top: 24px; }
-.fig-block:last-child { margin-bottom: 0; }
+/* ------------------------------------------------------------------ charts (page of the latest edition) */
+/* Charts. Spacing, the same in every block: 48 between blocks (44 on phones), 14 heading to legend, 16 legend to chart, 28 between charts, 50 between columns. */
+.fig-block { margin: 48px 0; scroll-margin-top: 70px; }
 .content .fig-block h2 { margin-top: 0; }
 .fig-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 14px; }
 .content .fig-head h2 { margin: 0; }
@@ -365,7 +368,7 @@ footer .foot-lines p + p a { border-bottom: 1px solid rgba(0, 0, 0, .35); }
 .fig-block .viz-legend { gap: 4px 16px; margin: 0 0 16px; }
 .content .fig-t { font-family: var(--font-chart); font-size: 16px; line-height: 22px; font-weight: 700; margin: 0 0 4px; padding: 0; }
 .fig-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 50px; }
-@media (max-width: 767px) { .fig-block { margin-bottom: 48px; } .fig-head .seg { margin-top: 0; } .fig-2 { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 767px) { .fig-block { margin: 44px 0; } .fig-head .seg { margin-top: 0; } .fig-2 { grid-template-columns: minmax(0, 1fr); } }
 .viz { margin: 0; }
 .viz-head h2 { margin-bottom: 6px; padding-bottom: 0; }
 .viz-sub { margin: 0 0 14px; color: var(--grey-text); font-size: 17px; font-weight: 400; }
@@ -382,6 +385,12 @@ footer .foot-lines p + p a { border-bottom: 1px solid rgba(0, 0, 0, .35); }
 .viz-key-area { width: 14px; height: 12px; opacity: .3; }
 .viz-key-dot { width: 10px; height: 10px; border-radius: 50%; }
 .viz-key-diamond { width: 9px; height: 9px; background: transparent; border: 2px solid var(--c); transform: rotate(45deg); }
+.viz-world { width: 100%; height: auto; margin-top: 8px; }
+.viz-world path { vector-effect: non-scaling-stroke; }
+.viz-world .grid { fill: none; stroke: #999; stroke-width: .5; }
+.viz-world .coast { fill: none; stroke: #111; stroke-width: .7; stroke-linejoin: round; }
+.viz-world .frame { fill: none; stroke: #111; stroke-width: 1; }
+.viz-world .cell { fill: none; stroke: #111; stroke-width: 1.5; }
 .viz-plot { position: relative; min-height: 120px; }
 .viz-svg { display: block; overflow: visible; font-family: var(--font-chart); }
 .viz-tick { font-size: 13px; font-weight: 400; fill: var(--c-muted); font-variant-numeric: tabular-nums; }

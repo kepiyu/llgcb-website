@@ -4,7 +4,7 @@
  * written by build.py. Conventions: sinks positive; GtC per year unless stated.
  *
  * Every chart: unit above the axis, hairline grid, square bars, 2px lines, and a tooltip with all values that follows the
- * pointer or the arrow keys. Titles and legends are in templates/figures.html.
+ * pointer or the arrow keys. Titles and legends are in templates/partials/edition_charts.html.
  * Labels are inserted with textContent only.
  */
 (function () {
@@ -18,7 +18,7 @@
 
   // Colours come from CSS custom properties so the palette lives in one place (site.css).
   var C = {};
-  ['fossil', 'ocean', 'land', 'atm', 'imb', 'bu', 'td', 'comb', 'temp', 'ink', 'ink2', 'muted', 'grid', 'axis', 'surface']
+  ['fossil', 'ocean', 'land', 'atm', 'imb', 'bu', 'td', 'comb', 'ink', 'ink2', 'muted', 'grid', 'axis', 'surface']
     .forEach(function (k) {
       C[k] = getComputedStyle(document.documentElement).getPropertyValue('--c-' + k).trim() || '#555';
     });
@@ -306,29 +306,80 @@
     });
   }
 
-  // ------------------------------------------------------------------ monthly series with the El Nino and La Nina periods
-  function monthlyChart(plot, k) {
+  // ------------------------------------------------------------------ monthly growth rate with the El Nino and La Nina periods
+  function monthlyChart(plot) {
     var d = DATA.monthly, n = d.date.length, MONTHS = 'January February March April May June July August September October November December'.split(' ');
-    var o = { growth: ['ppm month⁻¹', 'Monthly CO₂ growth rate', 3], oni: ['°C', 'Oceanic Niño Index', 2], temp: ['°C', 'Global temperature anomaly', 2] }[k];
     chart(plot, {
-      height: 270, unit: o[0], label: o[1], pad: 0.8,
+      height: 270, unit: 'ppm month⁻¹', label: 'Monthly CO₂ growth rate', pad: 0.8,
       n: function () { return n; },
-      domain: function () { var v = d[k].filter(isNum); return niceDomain(Math.min.apply(null, v), Math.max.apply(null, v), 5); },
+      domain: function () { var v = d.growth.filter(isNum); return niceDomain(Math.min.apply(null, v), Math.max.apply(null, v), 5); },
       draw: function (p) {
         var phase = d.oni.map(function (v) { return Math.abs(v) < 0.5 ? 0 : v > 0 ? 1 : -1; }), w = p.x(1) - p.x(0), i, j;
         for (i = 0; i < n; i = j) {        // five or more seasons in a row, as NOAA defines them
           for (j = i + 1; j < n && phase[j] === phase[i]; j++);
           if (phase[i] && j - i >= 5) svg('rect', { x: p.x(i) - w / 2, y: p.T, width: w * (j - i), height: p.B - p.T, fill: phase[i] > 0 ? '#fbeae6' : '#e8f0f8' }, p.back);
         }
-        line(p, d[k], C.ink, 1.8);
+        line(p, d.growth, C.ink, 1.8);
         var step = Math.ceil(38 / (12 * w));
         for (i = 0; i < n; i += 12) if ((n / 12 - 1 - i / 12) % step === 0) p.tick(p.x(i + 5.5), d.date[i].slice(0, 4));
       },
-      tip: function (i) { return [MONTHS[+d.date[i].slice(5, 7) - 1] + ' ' + d.date[i].slice(0, 4), [row(C.ink, 'line', fmt(d[k][i], o[2]) + ' ' + o[0], o[1])]]; }
+      tip: function (i) { return [MONTHS[+d.date[i].slice(5, 7) - 1] + ' ' + d.date[i].slice(0, 4), [row(C.ink, 'line', fmt(d.growth[i], 3) + ' ppm month⁻¹', 'GRESO')]]; }
     });
   }
 
-  var builders = { budget: budgetChart, sink: sinkChart, growth: growthChart, monthly: monthlyChart };
+  // ------------------------------------------------------------------ world map of the recovery: Robinson projection, 1 degree cells
+  var RX = [1, .9986, .9954, .99, .9822, .973, .96, .9427, .9216, .8962, .8679, .835, .7986, .7597, .7186, .6732, .6213, .5722, .5322];
+  var RY = [0, .062, .124, .186, .248, .31, .372, .434, .4958, .5571, .6176, .6769, .7346, .7903, .8435, .8936, .9394, .9761, 1];
+  function robinson(t, lat) { var a = Math.abs(lat) / 5, i = Math.min(17, Math.floor(a)); return t[i] + (a - i) * (t[i + 1] - t[i]); }
+  function recoveryMap(plot, key) {
+    var M = DATA.maps, W = 1000, U = (W / 2 - 1) / (0.8487 * Math.PI), H = 2 * (1.3523 * U + 1);
+    function X(lon, lat) { return W / 2 + 0.8487 * U * robinson(RX, lat) * lon * Math.PI / 180; }
+    function Y(lat) { return H / 2 - 1.3523 * U * robinson(RY, lat) * (lat < 0 ? -1 : 1); }
+    function pt(lon, lat) { return X(lon, lat).toFixed(1) + ',' + Y(lat).toFixed(1); }
+    function cls(v) { return v === 0 ? 0 : v <= 50 ? 1 : v <= 100 ? 2 : 3; }
+    var value = {}, d = ['', '', '', ''];
+    M.cells[key].split(';').forEach(function (run) {
+      var q = run.split(':'), first = +q[0], v = q[1].split(',').map(Number), n = v.length, lat = Math.floor(first / 360) - 90, lon = first % 360 - 180, i, j;
+      for (i = 0; i < n; i = j) {        // neighbours of one class become one box
+        for (j = i; j < n && cls(v[j]) === cls(v[i]); j++) value[first + j] = v[j];
+        d[cls(v[i])] += 'M' + pt(lon + i, lat) + 'L' + pt(lon + j, lat) + 'L' + pt(lon + j, lat + 1) + 'L' + pt(lon + i, lat + 1) + 'Z';
+      }
+    });
+    var label = plot.getAttribute('aria-label'), k, edge = [], grid = '';
+    var s = svg('svg', { viewBox: '0 0 ' + W + ' ' + H.toFixed(1), 'class': 'viz-svg viz-world', role: 'img', 'aria-label': label }, plot);
+    var land = M.land.map(function (r) { return 'M' + r.map(function (p) { return pt(p[0], p[1]); }).join('L') + 'Z'; }).join('');
+    for (k = -90; k <= 90; k += 5) edge.push(k);
+    function side(lon) { return edge.map(function (la) { return pt(lon, la); }); }
+    for (k = -80; k <= 80; k += 20) grid += 'M' + pt(-180, k) + 'L' + pt(180, k);
+    for (k = -120; k <= 120; k += 60) grid += 'M' + side(k).join('L');
+    svg('path', { d: grid, 'class': 'grid' }, s);
+    var ground = svg('path', { d: land, fill: M.colours[4], 'fill-rule': 'evenodd' }, s);
+    svg('path', { d: land, 'clip-rule': 'evenodd' }, svg('clipPath', { id: 'land-' + key }, s));      // colours on land only
+    var cells = svg('g', { 'clip-path': 'url(#land-' + key + ')' }, s);
+    d.forEach(function (q, i) { svg('path', { d: q, fill: M.colours[i], 'shape-rendering': 'crispEdges' }, cells); });
+    svg('path', { d: land, 'class': 'coast' }, s);
+    svg('path', { d: 'M' + side(-180).concat(side(180).reverse()).join('L') + 'Z', 'class': 'frame' }, s);
+    var mark = svg('path', { 'class': 'cell', visibility: 'hidden' }, s), tip = new Tip(plot);
+    function hide() { mark.setAttribute('visibility', 'hidden'); tip.hide(); }
+    function at(ev) {
+      var b = s.getBoundingClientRect(), x = (ev.clientX - b.left) * W / b.width, y = (ev.clientY - b.top) * H / b.height;
+      var lo = -90, hi = 90, i, mid, p = s.createSVGPoint();
+      p.x = x; p.y = y;
+      for (i = 0; i < 20; i++) { mid = (lo + hi) / 2; if (Y(mid) > y) lo = mid; else hi = mid; }
+      var lat = Math.floor(lo), lon = Math.floor((x - W / 2) / (0.8487 * U * robinson(RX, lo)) * 180 / Math.PI), v = value[(lat + 90) * 360 + lon + 180];
+      if (v === undefined || !ground.isPointInFill(p)) { hide(); return; }
+      mark.setAttribute('d', 'M' + pt(lon, lat) + 'L' + pt(lon + 1, lat) + 'L' + pt(lon + 1, lat + 1) + 'L' + pt(lon, lat + 1) + 'Z');
+      mark.setAttribute('visibility', 'visible');
+      function deg(q, a, b) { return Math.abs(q + .5).toFixed(1) + '°' + (q < 0 ? b : a); }
+      tip.show(ev.clientX - b.left, ev.clientY - b.top, deg(lat, 'N', 'S') + ', ' + deg(lon, 'E', 'W'),
+        [v ? row(M.colours[cls(v)], 'rect', v > 200 ? 'Above 200%' : v + '%', 'recovery') : row(M.colours[0], 'rect', M.names[0], '')]);
+    }
+    s.addEventListener('pointermove', at);
+    s.addEventListener('pointerdown', at);
+    s.addEventListener('pointerleave', hide);
+  }
+
+  var builders = { budget: budgetChart, sink: sinkChart, growth: growthChart, monthly: monthlyChart, recovery: recoveryMap };
   Array.prototype.forEach.call(document.querySelectorAll('[data-chart]'), function (plot) {
     var k = plot.getAttribute('data-chart').split('-');
     try { builders[k[0]](plot, k[1]); } catch (err) { if (window.console) console.error('Chart failed:', err); }
