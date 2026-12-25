@@ -3,10 +3,8 @@
  * Dependency-free SVG charts. Data come from the page's <script id="chart-data" type="application/json">,
  * written by build.py. Conventions: sinks positive; GtC per year unless stated.
  *
- * Chart spec (shared with the site's data-viz guidelines):
- *   bars <= 24px with 4px rounded data-ends and 2px surface gaps between stacked segments;
- *   2px lines; >= 8px markers with a 2px surface ring; hairline solid gridlines;
- *   a legend for >= 2 series; hover/focus tooltips that list every series; a table view for every chart.
+ * Every chart: unit above the axis, hairline grid, square bars, 2px lines, and a tooltip with all values that follows the
+ * pointer or the arrow keys. Titles and legends are in templates/figures.html.
  * Labels are inserted with textContent only.
  */
 (function () {
@@ -76,7 +74,6 @@
     return (v < 0 && Number(s) !== 0 ? '−' : '') + s;
   }
   function pm(v, sd, d) { return isNum(sd) ? fmt(v, d) + ' ± ' + fmt(sd, d) : fmt(v, d); }
-  function sum(a) { return a.reduce(function (s, x) { return s + x.v; }, 0); }
   function niceStep(span, target) {
     var raw = span / Math.max(1, target);
     var mag = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -101,8 +98,6 @@
     return function (v) { return r0 + (v - d0) / (d1 - d0) * (r1 - r0); };
   }
   function clear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
-
-  function barPath(x, y, w, h) { return 'M' + x + ',' + y + 'h' + w + 'v' + h + 'h' + (-w) + 'Z'; }
 
   // ------------------------------------------------------------------ shared parts
   function Tip(container) {
@@ -132,47 +127,6 @@
   };
   Tip.prototype.hide = function () { this.el.hidden = true; };
 
-  function legend(fig, items) {
-    var ul = fig.querySelector('.viz-legend');
-    if (!ul) return;
-    clear(ul);
-    items.forEach(function (it) {
-      var li = html('li', '', ul);
-      var sw = html('span', 'viz-key viz-key-' + (it.key || 'rect'), li);
-      sw.style.setProperty('--c', it.color);
-      html('span', '', li, it.label);
-    });
-  }
-
-  function table(box, caption, head, rows) {
-    clear(box);
-    var t = html('table', 'viz-tbl', box);
-    if (caption) html('caption', '', t, caption);
-    var tr = html('tr', '', html('thead', '', t));
-    head.forEach(function (h) { html('th', '', tr, h).setAttribute('scope', 'col'); });
-    var tb = html('tbody', '', t);
-    rows.forEach(function (r) {
-      var row = html('tr', '', tb);
-      r.forEach(function (v, i) {
-        var cell = html(i === 0 ? 'th' : 'td', '', row, v);
-        if (i === 0) cell.setAttribute('scope', 'row');
-      });
-    });
-  }
-
-  function wireTable(fig, build) {
-    var btn = fig.querySelector('.viz-table-toggle'), box = fig.querySelector('.viz-table');
-    if (!btn || !box) return function () {};
-    btn.addEventListener('click', function () {
-      var open = box.hidden;
-      if (open) build(box);
-      box.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-      btn.textContent = open ? 'Hide table' : 'Show table';
-    });
-    return function () { if (!box.hidden) build(box); };
-  }
-
   function yAxis(g, dom, y, x0, x1) {
     tickValues(dom).forEach(function (v) {
       var yy = Math.round(y(v)) + 0.5;
@@ -194,439 +148,189 @@
     }).observe(el);
   }
 
-  // ------------------------------------------------------------------ budget (stacked bars)
-  var BUDGET_KEYS = [
-    { k: 'fossil', label: 'Fossil CO₂ emissions' },
-    { k: 'atm', label: 'Atmospheric growth' },
-    { k: 'ocean', label: 'Ocean sink' },
-    { k: 'land', label: 'Net land sink (source when above zero)' },
-    { k: 'imb', label: 'Budget imbalance' }
-  ];
-
-  function budgetChart(fig) {
-    var plot = fig.querySelector('.viz-plot');
-    var tip = new Tip(plot);
-    var state = { mode: 'bu' };
-    var buttons = fig.querySelectorAll('[data-mode]');
-    legend(fig, BUDGET_KEYS.map(function (k) { return { label: k.label, color: C[k.k], key: 'rect' }; }));
-
-    function rowsFor(d) {
-      return d.years.map(function (yr, i) {
-        var L = d.land_sink[i], R = d.imbalance[i];
-        var pos = [{ k: 'fossil', v: d.fossil[i] }], neg = [{ k: 'ocean', v: d.ocean_sink[i] }];
-        if (L < 0) pos.push({ k: 'land', v: -L }); else neg.push({ k: 'land', v: L });
-        neg.push({ k: 'atm', v: d.atm_growth[i] });
-        if (R < 0) pos.push({ k: 'imb', v: -R }); else neg.push({ k: 'imb', v: R });
-        return { year: yr, i: i, pos: pos, neg: neg, top: sum(pos), bot: -sum(neg) };
-      });
-    }
-
-    function tipRows(d, i) {
-      var L = d.land_sink[i];
-      return [
-        { color: C.fossil, key: 'rect', value: fmt(d.fossil[i]), label: 'Fossil CO₂ emissions' },
-        { color: C.atm, key: 'rect', value: fmt(d.atm_growth[i]), label: 'Atmospheric growth (' + fmt(d.atm_growth[i] / PPM_TO_GTC) + ' ppm)' },
-        { color: C.ocean, key: 'rect', value: pm(d.ocean_sink[i], d.ocean_sd[i]), label: 'Ocean sink' },
-        { color: C.land, key: 'rect', value: pm(Math.abs(L), d.land_sd[i]), label: L >= 0 ? 'Net land sink' : 'Net land source' },
-        { color: C.imb, key: 'rect', value: pm(d.imbalance[i], d.imbalance_sd[i]),
-          label: state.mode === 'bu' ? 'Budget imbalance' : 'Budget closure' }
-      ];
-    }
-
-    function draw() {
-      var d = DATA.budget[state.mode], R = rowsFor(d);
-      Array.prototype.slice.call(plot.querySelectorAll('svg')).forEach(function (n) { n.remove(); });
+  // ------------------------------------------------------------------ one chart
+  // spec: height, unit, label (for screen readers), n() items, pad (free space at both ends, in items), band (width of the
+  // highlighted item; none = thin line), domain(), draw(p), tip(i) = [title, rows]. p.x(i) and p.y(v) are positions.
+  function chart(plot, spec) {
+    var tip = new Tip(plot), s;
+    function go() {
+      if (s) plot.removeChild(s);
       tip.hide();
-      var W = Math.max(300, plot.clientWidth), H = Math.round(Math.min(460, Math.max(300, W * 0.5)));
-      var m = { t: 18, r: 8, b: 30, l: 46 };
-      var iw = W - m.l - m.r, ih = H - m.t - m.b;
-      var lo = Math.min.apply(null, R.map(function (r) { return r.bot; }));
-      var hi = Math.max.apply(null, R.map(function (r) { return r.top; }));
-      var dom = niceDomain(lo, hi, 8);
-      var y = linear(dom.lo, dom.hi, m.t + ih, m.t);
-      // Keep the x-axis identical in both modes so bars do not jump when switching.
-      var allYears = DATA.budget.bu.years;
-      var n = allYears.length, band = iw / n, bw = band * 0.8;
-      var s = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'class': 'viz-svg', role: 'img',
-        'aria-label': 'Stacked bar chart of the ' + (state.mode === 'bu' ? 'bottom-up' : 'top-down') +
-          ' global CO₂ budget by year. Use the table view for all values.' });
+      var W = plot.clientWidth, H = spec.height, L = 44, R = W - 6, T = 26, B = H - 28, n = spec.n(), d = spec.domain(), cur = n - 1;
+      var p = { L: L, R: R, T: T, B: B, x: linear(-spec.pad, n - 1 + spec.pad, L, R), y: linear(d.lo, d.hi, B, T) };
+      s = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'class': 'viz-svg', role: 'img', 'aria-label': spec.label }, null);
       plot.insertBefore(s, plot.firstChild);
-      yAxis(svg('g', null, s), dom, y, m.l, W - m.r);
-      svg('text', { x: m.l + 6, y: y(dom.hi) + 12, 'class': 'viz-axis-label' }, s).textContent = 'Sources';
-      svg('text', { x: m.l + 6, y: y(dom.lo) - 6, 'class': 'viz-axis-label' }, s).textContent = 'Sinks';
-
-      var every = band < 30 ? (band < 18 ? 5 : 2) : 1;
-      allYears.forEach(function (yr, j) {
-        if ((j % every === 0 && n - 1 - j >= every) || j === n - 1) {
-          svg('text', { x: m.l + band * (j + 0.5), y: H - m.b + 18, 'text-anchor': 'middle', 'class': 'viz-tick' }, s)
-            .textContent = every > 1 ? String(yr) : (band < 40 ? "'" + String(yr).slice(2) : String(yr));
-        }
-      });
-
-      var missing = allYears.filter(function (yr) { return d.years.indexOf(yr) < 0; });
-      if (missing.length > 1) {
-        var j0 = allYears.indexOf(missing[0]), j1 = allYears.indexOf(missing[missing.length - 1]);
-        svg('text', { x: m.l + band * (j0 + j1 + 1) / 2, y: y(0) - 10, 'text-anchor': 'middle', 'class': 'viz-axis-label' }, s)
-          .textContent = 'OCO-2 inversions start in 2015';
+      p.back = svg('g', null, s);
+      yAxis(svg('g', null, s), d, p.y, L, R);
+      rich(svg('text', { x: 0, y: 11, 'class': 'viz-tick' }, s), spec.unit, true);
+      p.g = svg('g', null, s);
+      p.tick = function (x, t) { svg('text', { x: x, y: B + 18, 'text-anchor': 'middle', 'class': 'viz-tick' }, s).textContent = t; };
+      spec.draw(p);
+      var step = p.x(1) - p.x(0), w = spec.band ? spec.band * step : 1;
+      var mark = svg('rect', { y: T, width: w, height: B - T, fill: C.ink, 'fill-opacity': spec.band ? 0.07 : 0.5, visibility: 'hidden' }, s);
+      var hit = svg('rect', { x: L, y: T, width: R - L, height: B - T, fill: 'transparent', tabindex: 0, 'class': 'viz-hit', 'aria-label': spec.label }, s);
+      function show(i) {
+        cur = Math.max(0, Math.min(n - 1, i));
+        mark.setAttribute('x', p.x(cur) - w / 2);
+        mark.setAttribute('visibility', 'visible');
+        var t = spec.tip(cur);
+        tip.show(p.x(cur) + (spec.band ? w / 2 : 0), T + 50, t[0], t[1]);
       }
-      var cols = svg('g', { 'class': 'viz-cols' }, s);
-      R.forEach(function (r) {
-        var j = allYears.indexOf(r.year);
-        var cx = m.l + band * (j + 0.5), x0 = cx - bw / 2;
-        var g = svg('g', { 'class': 'viz-col' }, cols);
-        stack(g, r.pos, x0, bw, y, 1);
-        stack(g, r.neg, x0, bw, y, -1);
-        var hit = svg('rect', { x: m.l + band * j, y: m.t, width: band, height: ih, fill: 'transparent',
-          'class': 'viz-hit', tabindex: 0, role: 'img', 'aria-label': ariaFor(d, r.i) }, g);
-        function on() {
-          cols.classList.add('has-active');
-          g.classList.add('is-active');
-          var note = state.mode === 'td' ? 'Atmospheric growth implied by the inversions' : null;
-          tip.show(cx + bw / 2, (y(r.top) + y(r.bot)) / 2, r.year + ' (GtC yr⁻¹)', tipRows(d, r.i), note);
-        }
-        function off() { cols.classList.remove('has-active'); g.classList.remove('is-active'); tip.hide(); }
-        hit.addEventListener('pointerenter', on);
-        hit.addEventListener('pointerleave', off);
-        hit.addEventListener('focus', on);
-        hit.addEventListener('blur', off);
+      function hide() { mark.setAttribute('visibility', 'hidden'); tip.hide(); }
+      function at(ev) { var b = s.getBoundingClientRect(); show(Math.round(((ev.clientX - b.left) * W / b.width - p.x(0)) / step)); }
+      hit.addEventListener('pointermove', at);
+      hit.addEventListener('pointerdown', at);
+      hit.addEventListener('pointerleave', hide);
+      hit.addEventListener('focus', function () { show(cur); });
+      hit.addEventListener('blur', hide);
+      hit.addEventListener('keydown', function (ev) {
+        var k = { ArrowLeft: -1, ArrowRight: 1 }[ev.key];
+        if (k) { show(cur + k); ev.preventDefault(); }
       });
     }
+    go();
+    onResize(plot, go);
+    return go;
+  }
+  function row(color, key, value, label) { return { color: color, key: key, value: value, label: label }; }
+  function yearTicks(p, years) {
+    var n = years.length, step = Math.ceil(38 / (p.x(1) - p.x(0)));
+    years.forEach(function (yr, i) { if ((n - 1 - i) % step === 0) p.tick(p.x(i), String(yr)); });
+  }
+  function line(p, y, color, width) {
+    var d = '', on = false;
+    y.forEach(function (v, i) { if (isNum(v)) { d += (on ? 'L' : 'M') + p.x(i).toFixed(1) + ',' + p.y(v).toFixed(1); on = true; } else on = false; });
+    svg('path', { d: d, fill: 'none', stroke: color, 'stroke-width': width || 2, 'stroke-linejoin': 'round' }, p.g);
+  }
 
-    function stack(g, segs, x0, bw, y, dir) {
-      var acc = 0;
-      segs.forEach(function (sg) {
-        if (!(sg.v > 0)) return;
-        var a = acc, b = acc + sg.v;
-        acc = b;
-        var ya = y(dir * a), yb = y(dir * b);
-        var top = Math.min(ya, yb), bot = Math.max(ya, yb);
-        svg('path', { d: barPath(x0, top, bw, bot - top), fill: C[sg.k], 'class': 'viz-seg' }, g);
-      });
+  // ------------------------------------------------------------------ budget
+  function budgetChart(plot) {
+    var mode = 'bu', buttons = document.querySelectorAll('[data-mode]');
+    function parts(d, i) {        // sources above zero, sinks below
+      return [['fossil', d.fossil[i]], ['ocean', -d.ocean_sink[i]], ['land', -d.land_sink[i]], ['atm', -d.atm_growth[i]], ['imb', -d.imbalance[i]]];
     }
-
-    function ariaFor(d, i) {
-      var L = d.land_sink[i];
-      return d.years[i] + ': fossil emissions ' + fmt(d.fossil[i]) + ', atmospheric growth ' + fmt(d.atm_growth[i]) +
-        ', ocean sink ' + fmt(d.ocean_sink[i]) + ', net land ' + (L >= 0 ? 'sink ' : 'source ') + fmt(Math.abs(L)) +
-        ', imbalance ' + fmt(d.imbalance[i]) + ' gigatonnes of carbon per year';
+    function total(sign) {
+      return Math.max.apply(null, ['bu', 'td'].map(function (m) {
+        var d = DATA.budget[m];
+        return Math.max.apply(null, d.years.map(function (y, i) { return parts(d, i).reduce(function (a, q) { return a + Math.max(0, sign * q[1]); }, 0); }));
+      }));
     }
-
-    var refreshTable = wireTable(fig, function (box) {
-      var d = DATA.budget[state.mode];
-      table(box, (state.mode === 'bu' ? 'Bottom-up' : 'Top-down') + ' budget, GtC yr⁻¹ (sinks positive)',
-        ['Year', 'Fossil', 'Atmosphere', 'Ocean', '±1σ', 'Land', '±1σ', state.mode === 'bu' ? 'Imbalance' : 'Closure', '±1σ'],
-        d.years.map(function (yr, i) {
-          return [String(yr), fmt(d.fossil[i]), fmt(d.atm_growth[i]), fmt(d.ocean_sink[i]), fmt(d.ocean_sd[i]),
-            fmt(d.land_sink[i]), fmt(d.land_sd[i]), fmt(d.imbalance[i]), fmt(d.imbalance_sd[i])];
-        }));
+    var top = Math.ceil(Math.max(total(1), total(-1)) / 2) * 2;
+    var go = chart(plot, {
+      height: 420, unit: 'GtC yr⁻¹', label: 'Global carbon budget by year', pad: 0.55, band: 0.92,
+      n: function () { return DATA.budget[mode].years.length; },
+      domain: function () { return { lo: -top, hi: top, step: 2 }; },
+      draw: function (p) {
+        var d = DATA.budget[mode], w = (p.x(1) - p.x(0)) * 0.74;
+        d.years.forEach(function (yr, i) {
+          var up = 0, down = 0;
+          parts(d, i).forEach(function (k) {
+            var v = k[1], y0 = v > 0 ? p.y(up + v) : p.y(down);
+            svg('rect', { x: p.x(i) - w / 2, y: y0, width: w, height: Math.abs(p.y(v) - p.y(0)), fill: C[k[0]] }, p.g);
+            if (v > 0) up += v; else down += v;
+          });
+        });
+        yearTicks(p, d.years);
+      },
+      tip: function (i) {
+        var d = DATA.budget[mode], land = d.land_sink[i];
+        return [String(d.years[i]), [
+          row(C.fossil, 'rect', fmt(d.fossil[i]), 'Fossil CO₂ emissions'),
+          row(C.ocean, 'rect', pm(d.ocean_sink[i], d.ocean_sd[i]), 'Ocean sink'),
+          row(C.land, 'rect', pm(land, d.land_sd[i]), 'Net land sink'),
+          row(C.atm, 'rect', fmt(d.atm_growth[i]), 'Atmospheric growth'),
+          row(C.imb, 'rect', pm(d.imbalance[i], d.imbalance_sd[i]), 'Budget imbalance')]];
+      }
     });
-
     Array.prototype.forEach.call(buttons, function (b) {
       b.addEventListener('click', function () {
-        state.mode = b.getAttribute('data-mode');
+        mode = b.getAttribute('data-mode');
         Array.prototype.forEach.call(buttons, function (o) { o.setAttribute('aria-pressed', String(o === b)); });
-        draw();
-        refreshTable();
+        go();
       });
     });
-    draw();
-    onResize(plot, draw);
   }
 
-  // ------------------------------------------------------------------ line chart with bands (by method)
-  function approachChart(fig) {
-    var comp = fig.getAttribute('data-component');
-    var src = DATA.approach[comp];
-    var plot = fig.querySelector('.viz-plot');
-    var tip = new Tip(plot);
-    var series = [
-      { k: 'bu', label: (comp === 'land' ? 'DGVMs' : 'Emulators') + ' (bottom-up)', short: comp === 'land' ? 'DGVMs' : 'Emulators', color: C.bu, band: true },
-      { k: 'td', label: 'Inversions (top-down)', short: 'Inversions', color: C.td, band: true },
-      { k: 'comb', label: 'Mean of both', short: 'Mean', color: C.comb, band: false }
-    ];
-    legend(fig, series.map(function (s) { return { label: s.label, color: s.color, key: 'line' }; }));
-    var years = src.bu.years.slice();
-    [src.td, src.comb].forEach(function (o) { o.years.forEach(function (yr) { if (years.indexOf(yr) < 0) years.push(yr); }); });
-    years.sort();
-
-    function val(sk, yr) {
-      var o = src[sk], i = o.years.indexOf(yr);
-      return i < 0 ? null : { m: o.mean[i], sd: o.sd[i] };
-    }
-
-    function draw() {
-      Array.prototype.slice.call(plot.querySelectorAll('svg')).forEach(function (n) { n.remove(); });
-      tip.hide();
-      var W = Math.max(280, plot.clientWidth), H = Math.round(Math.min(340, Math.max(240, W * 0.62)));
-      var m = { t: 12, r: 12, b: 28, l: 40 };
-      var ih = H - m.t - m.b;
-      var lo = Infinity, hi = -Infinity;
-      series.forEach(function (s) {
-        var o = src[s.k];
-        o.mean.forEach(function (v, i) {
-          var sd = s.band ? (o.sd[i] || 0) : 0;
-          lo = Math.min(lo, v - sd); hi = Math.max(hi, v + sd);
+  // ------------------------------------------------------------------ ocean and land sinks: bottom-up, top-down and their mean
+  function sinkChart(plot, comp) {
+    var src = DATA.approach[comp], years = src.bu.years, series = [['bu', 'Bottom-up'], ['td', 'Top-down'], ['comb', 'Mean of both']];
+    function get(k, f, yr) { var i = src[k].years.indexOf(yr); return i < 0 ? null : src[k][f][i]; }
+    var all = [];
+    ['bu', 'td'].forEach(function (k) { src[k].mean.forEach(function (v, i) { all.push(v - src[k].sd[i], v + src[k].sd[i]); }); });
+    chart(plot, {
+      height: 270, unit: 'GtC yr⁻¹', label: (comp === 'land' ? 'Net land sink' : 'Ocean sink') + ' by year', pad: 0.4,
+      n: function () { return years.length; },
+      domain: function () { return niceDomain(comp === 'land' ? Math.min(0, Math.min.apply(null, all)) : Math.min.apply(null, all), Math.max.apply(null, all), 5); },
+      draw: function (p) {
+        ['bu', 'td'].forEach(function (k) {
+          var o = src[k], x = function (i) { return p.x(years.indexOf(o.years[i])); };
+          var up = o.mean.map(function (v, i) { return x(i) + ',' + p.y(v + o.sd[i]); }), down = o.mean.map(function (v, i) { return x(i) + ',' + p.y(v - o.sd[i]); }).reverse();
+          svg('path', { d: 'M' + up.concat(down).join('L') + 'Z', fill: C[k], 'fill-opacity': 0.14 }, p.g);
         });
-      });
-      if (comp === 'land') lo = Math.min(lo, 0);
-      var dom = niceDomain(lo, hi, 5);
-      var y = linear(dom.lo, dom.hi, m.t + ih, m.t);
-      // Direct end labels only when they do not collide; the legend always carries identity.
-      var endY = series.map(function (sr) { var o = src[sr.k]; return y(o.mean[o.mean.length - 1]); }).sort(function (a, b) { return a - b; });
-      var labelled = !endY.some(function (v, i) { return i > 0 && v - endY[i - 1] < 16; });
-      if (labelled) m.r = 78;
-      var iw = W - m.l - m.r;
-      var x = linear(years[0], years[years.length - 1], m.l, m.l + iw);
-      var s = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'class': 'viz-svg', role: 'img',
-        'aria-label': (comp === 'land' ? 'Net land sink' : 'Ocean sink') + ' by method, ' + years[0] + '–' +
-          years[years.length - 1] + '. Use the table view for all values.' });
-      plot.insertBefore(s, plot.firstChild);
-      yAxis(svg('g', null, s), dom, y, m.l, m.l + iw);
-      var step = iw / (years.length - 1) < 34 ? 5 : 2;
-      years.forEach(function (yr, i) {
-        if ((yr % step === 0 && years[years.length - 1] - yr >= step) || i === years.length - 1) {
-          svg('text', { x: x(yr), y: H - m.b + 18, 'text-anchor': 'middle', 'class': 'viz-tick' }, s).textContent = String(yr);
-        }
-      });
-      var ends = [];
-      series.forEach(function (sr) {
-        var o = src[sr.k];
-        if (sr.band) {
-          var up = o.years.map(function (yr, i) { return x(yr) + ',' + y(o.mean[i] + o.sd[i]); });
-          var dn = o.years.map(function (yr, i) { return x(yr) + ',' + y(o.mean[i] - o.sd[i]); }).reverse();
-          svg('path', { d: 'M' + up.join('L') + 'L' + dn.join('L') + 'Z', fill: sr.color, 'fill-opacity': 0.1 }, s);
-        }
-        svg('path', { d: 'M' + o.years.map(function (yr, i) { return x(yr) + ',' + y(o.mean[i]); }).join('L'),
-          fill: 'none', stroke: sr.color, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }, s);
-        var li = o.years.length - 1;
-        ends.push({ sr: sr, x: x(o.years[li]), y: y(o.mean[li]) });
-      });
-      ends.forEach(function (e) {
-        svg('circle', { cx: e.x, cy: e.y, r: 4, fill: e.sr.color, stroke: C.surface, 'stroke-width': 2 }, s);
-      });
-      if (labelled) {
-        ends.forEach(function (e) {
-          svg('text', { x: e.x + 9, y: e.y, 'dominant-baseline': 'middle', 'class': 'viz-direct' }, s).textContent = e.sr.short;
-        });
+        series.forEach(function (q) { line(p, years.map(function (yr) { return get(q[0], 'mean', yr); }), C[q[0]]); });
+        yearTicks(p, years);
+      },
+      tip: function (i) {
+        return [String(years[i]), series.filter(function (q) { return isNum(get(q[0], 'mean', years[i])); }).map(function (q) {
+          return row(C[q[0]], 'line', pm(get(q[0], 'mean', years[i]), get(q[0], 'sd', years[i])), q[1]);
+        })];
       }
-
-      // Crosshair + one tooltip listing every series at the hovered year.
-      var cross = svg('line', { y1: m.t, y2: m.t + ih, 'class': 'viz-crosshair', visibility: 'hidden' }, s);
-      var overlay = svg('rect', { x: m.l, y: m.t, width: iw, height: ih, fill: 'transparent', tabindex: 0,
-        'class': 'viz-hit', 'aria-label': 'Chart area. Use left and right arrow keys to move between years.' }, s);
-      var cur = years.length - 1;
-      function show(i) {
-        cur = Math.max(0, Math.min(years.length - 1, i));
-        var yr = years[cur], xx = Math.round(x(yr)) + 0.5;
-        cross.setAttribute('x1', xx); cross.setAttribute('x2', xx); cross.setAttribute('visibility', 'visible');
-        var rows = [];
-        series.forEach(function (sr) {
-          var v = val(sr.k, yr);
-          if (v) rows.push({ color: sr.color, key: 'line', value: pm(v.m, v.sd), label: sr.short });
-        });
-        var ys = series.map(function (sr) { var v = val(sr.k, yr); return v ? y(v.m) : null; }).filter(isNum);
-        tip.show(xx, ys.length ? ys.reduce(function (a, b) { return a + b; }) / ys.length : m.t + ih / 2,
-          yr + ' (GtC yr⁻¹)', rows, cur === years.length - 1 && comp === 'land' ? 'Negative = net source' : null);
-      }
-      function hide() { cross.setAttribute('visibility', 'hidden'); tip.hide(); }
-      overlay.addEventListener('pointermove', function (ev) {
-        var r = s.getBoundingClientRect();
-        var px = (ev.clientX - r.left) * (W / r.width);
-        var best = 0, bd = Infinity;
-        years.forEach(function (yr, i) { var dd = Math.abs(x(yr) - px); if (dd < bd) { bd = dd; best = i; } });
-        show(best);
-      });
-      overlay.addEventListener('pointerleave', hide);
-      overlay.addEventListener('focus', function () { show(cur); });
-      overlay.addEventListener('blur', hide);
-      overlay.addEventListener('keydown', function (ev) {
-        if (ev.key === 'ArrowLeft') { show(cur - 1); ev.preventDefault(); }
-        if (ev.key === 'ArrowRight') { show(cur + 1); ev.preventDefault(); }
-      });
-    }
-
-    wireTable(fig, function (box) {
-      table(box, (comp === 'land' ? 'Net land sink' : 'Ocean sink') + ', GtC yr⁻¹ (mean ± 1σ)',
-        ['Year'].concat(series.map(function (s) { return s.short; })),
-        years.map(function (yr) {
-          return [String(yr)].concat(series.map(function (sr) { var v = val(sr.k, yr); return v ? pm(v.m, v.sd) : '–'; }));
-        }));
     });
-    draw();
-    onResize(plot, draw);
   }
 
-  // ------------------------------------------------------------------ growth rate (bars + markers)
-  function growthChart(fig) {
+  // ------------------------------------------------------------------ atmospheric growth rate by year
+  function growthChart(plot) {
     var d = DATA.growth;
-    var plot = fig.querySelector('.viz-plot');
-    var tip = new Tip(plot);
-    legend(fig, [
-      { label: 'NOAA marine boundary layer', color: C.atm, key: 'rect' },
-      { label: 'OCO-2 inversions', color: C.td, key: 'dot' },
-      { label: 'GRESO (OCO-2 and GOSAT)', color: C.ink, key: 'diamond' },
-      { label: d.ref_label + ' (' + fmt(d.ref_mean) + ')', color: C.ink2, key: 'line' }
-    ]);
-
-    function draw() {
-      Array.prototype.slice.call(plot.querySelectorAll('svg')).forEach(function (n) { n.remove(); });
-      tip.hide();
-      var W = Math.max(280, plot.clientWidth), H = Math.round(Math.min(340, Math.max(240, W * 0.62)));
-      var m = { t: 14, r: 8, b: 28, l: 36 };
-      var iw = W - m.l - m.r, ih = H - m.t - m.b;
-      var hi = 0;
-      d.years.forEach(function (yr, i) {
-        [d.mbl[i] + (d.mbl_unc[i] || 0), d.greso[i], d.inv[i]].forEach(function (v) { if (isNum(v)) hi = Math.max(hi, v); });
-      });
-      var dom = niceDomain(0, hi, 5);
-      var n = d.years.length, band = iw / n, bw = band * 0.7;
-      var y = linear(dom.lo, dom.hi, m.t + ih, m.t);
-      var s = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'class': 'viz-svg', role: 'img',
-        'aria-label': 'Annual atmospheric CO₂ growth rate, ' + d.years[0] + '–' + d.years[n - 1] + '. Use the table view for all values.' });
-      plot.insertBefore(s, plot.firstChild);
-      yAxis(svg('g', null, s), dom, y, m.l, W - m.r);
-      if (isNum(d.ref_mean)) {
-        var ry = Math.round(y(d.ref_mean)) + 0.5;
-        svg('line', { x1: m.l, x2: W - m.r, y1: ry, y2: ry, stroke: C.ink2, 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, s);
+    chart(plot, {
+      height: 270, unit: 'ppm yr⁻¹', label: 'Annual atmospheric CO₂ growth rate', pad: 0.6, band: 0.92,
+      n: function () { return d.years.length; },
+      domain: function () { return niceDomain(0, Math.max.apply(null, d.mbl.map(function (v, i) { return v + d.mbl_unc[i]; }).concat(d.greso, d.inv)), 4); },
+      draw: function (p) {
+        var w = (p.x(1) - p.x(0)) * 0.74;
+        d.years.forEach(function (yr, i) { svg('rect', { x: p.x(i) - w / 2, y: p.y(d.mbl[i]), width: w, height: p.y(0) - p.y(d.mbl[i]), fill: C.atm }, p.g); });
+        svg('line', { x1: p.L, x2: p.R, y1: p.y(d.ref_mean), y2: p.y(d.ref_mean), stroke: C.ink2, 'stroke-width': 1 }, p.g);
+        d.years.forEach(function (yr, i) {
+          var x = p.x(i), o = w * 0.24, y = p.y(d.greso[i]);
+          svg('line', { x1: x, x2: x, y1: p.y(d.mbl[i] - d.mbl_unc[i]), y2: p.y(d.mbl[i] + d.mbl_unc[i]), stroke: C.ink2, 'stroke-width': 1 }, p.g);
+          svg('circle', { cx: x - o, cy: p.y(d.inv[i]), r: 4, fill: C.td, stroke: C.surface, 'stroke-width': 1.5 }, p.g);
+          svg('path', { d: 'M' + (x + o) + ',' + (y - 5) + 'l5,5l-5,5l-5,-5Z', fill: C.surface, stroke: C.ink, 'stroke-width': 1.6 }, p.g);
+        });
+        yearTicks(p, d.years);
+      },
+      tip: function (i) {
+        return [String(d.years[i]), [
+          row(C.atm, 'rect', pm(d.mbl[i], d.mbl_unc[i]), 'NOAA'),
+          row(C.td, 'dot', fmt(d.inv[i]), 'OCO-2 inversions'),
+          row(C.ink, 'diamond', fmt(d.greso[i]), 'GRESO')]];
       }
-      var cols = svg('g', { 'class': 'viz-cols' }, s);
-      if (s.lastChild && s.lastChild.tagName === 'line') s.appendChild(s.lastChild);
-      d.years.forEach(function (yr, i) {
-        var cx = m.l + band * (i + 0.5), x0 = cx - bw / 2;
-        var g = svg('g', { 'class': 'viz-col' }, cols);
-        var top = y(d.mbl[i]), base = y(0);
-        svg('path', { d: barPath(x0, top, bw, base - top), fill: C.atm, 'class': 'viz-seg' }, g);
-        if (isNum(d.mbl_unc[i])) {
-          svg('line', { x1: cx, x2: cx, y1: y(d.mbl[i] - d.mbl_unc[i]), y2: y(d.mbl[i] + d.mbl_unc[i]),
-            stroke: C.ink2, 'stroke-width': 1, 'class': 'viz-mark' }, g);
-        }
-        if (isNum(d.inv[i])) {
-          svg('circle', { cx: cx - bw * 0.2, cy: y(d.inv[i]), r: 4, fill: C.td, stroke: C.surface, 'stroke-width': 2, 'class': 'viz-mark' }, g);
-        }
-        if (isNum(d.greso[i])) {
-          var gy = y(d.greso[i]), gx = cx + bw * 0.2;
-          svg('path', { d: 'M' + gx + ',' + (gy - 5) + 'L' + (gx + 5) + ',' + gy + 'L' + gx + ',' + (gy + 5) + 'L' + (gx - 5) + ',' + gy + 'Z',
-            fill: C.surface, stroke: C.ink, 'stroke-width': 1.6, 'class': 'viz-mark' }, g);
-        }
-        if (band >= 30 || i % 2 === 0 || i === n - 1) {
-          svg('text', { x: cx, y: H - m.b + 18, 'text-anchor': 'middle', 'class': 'viz-tick' }, s)
-            .textContent = band < 40 ? "'" + String(yr).slice(2) : String(yr);
-        }
-        var hit = svg('rect', { x: m.l + band * i, y: m.t, width: band, height: ih, fill: 'transparent', 'class': 'viz-hit',
-          tabindex: 0, role: 'img', 'aria-label': yr + ': marine boundary layer ' + fmt(d.mbl[i]) + ' ppm per year' }, g);
-        function on() {
-          cols.classList.add('has-active'); g.classList.add('is-active');
-          tip.show(cx + bw / 2, top, yr + ' (ppm yr⁻¹)', [
-            { color: C.atm, key: 'rect', value: pm(d.mbl[i], d.mbl_unc[i]), label: 'Marine boundary layer' },
-            { color: C.td, key: 'dot', value: fmt(d.inv[i]), label: 'OCO-2 inversions' },
-            { color: C.ink, key: 'diamond', value: fmt(d.greso[i]), label: 'GRESO' },
-            { color: C.muted, key: 'line', value: pm(d.mlo[i], d.mlo_unc[i]), label: 'Mauna Loa' }
-          ]);
-        }
-        function off() { cols.classList.remove('has-active'); g.classList.remove('is-active'); tip.hide(); }
-        hit.addEventListener('pointerenter', on); hit.addEventListener('pointerleave', off);
-        hit.addEventListener('focus', on); hit.addEventListener('blur', off);
-      });
-    }
-    wireTable(fig, function (box) {
-      table(box, 'Atmospheric CO₂ growth rate, ppm yr⁻¹', ['Year', 'MBL', '±1σ', 'Mauna Loa', 'GRESO', 'OCO-2 inversions'],
-        d.years.map(function (yr, i) {
-          return [String(yr), fmt(d.mbl[i]), fmt(d.mbl_unc[i]), fmt(d.mlo[i]), fmt(d.greso[i]), fmt(d.inv[i])];
-        }));
     });
-    draw();
-    onResize(plot, draw);
   }
 
-  // ------------------------------------------------------------------ monthly small multiples, shared crosshair
-  function monthlyChart(fig) {
-    var d = DATA.monthly;
-    var plot = fig.querySelector('.viz-plot');
-    var tip = new Tip(plot);
-    var panels = [
-      { k: 'growth', label: 'CO₂ growth rate', unit: 'ppm month⁻¹', color: C.atm, zero: false, d: 3 },
-      { k: 'oni', label: 'Oceanic Niño Index', unit: '°C', color: C.ink, zero: true, d: 2, bands: [0.5, -0.5] },
-      { k: 'temp', label: 'Global temperature anomaly', unit: '°C', color: C.temp, zero: false, d: 2 }
-    ];
-    function draw() {
-      Array.prototype.slice.call(plot.querySelectorAll('svg')).forEach(function (n) { n.remove(); });
-      tip.hide();
-      var W = Math.max(300, plot.clientWidth);
-      var ph = 104, gap = 30, m = { t: 22, r: 10, b: 28, l: 46 };
-      var H = m.t + panels.length * ph + (panels.length - 1) * gap + m.b;
-      var iw = W - m.l - m.r;
-      var t0 = d.t[0], t1 = d.t[d.t.length - 1];
-      var x = linear(t0, t1, m.l, m.l + iw);
-      var s = svg('svg', { width: W, height: H, viewBox: '0 0 ' + W + ' ' + H, 'class': 'viz-svg', role: 'img',
-        'aria-label': 'Monthly CO₂ growth rate, Oceanic Niño Index and global temperature anomaly. Use the table view for all values.' });
-      plot.insertBefore(s, plot.firstChild);
-      var scales = [];
-      panels.forEach(function (p, pi) {
-        var top = m.t + pi * (ph + gap);
-        var vals = d[p.k].filter(isNum);
-        var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
-        if (p.zero) { lo = Math.min(lo, -0.6); hi = Math.max(hi, 0.6); }
-        var dom = niceDomain(lo, hi, 3);
-        var y = linear(dom.lo, dom.hi, top + ph, top);
-        scales.push(y);
-        rich(svg('text', { x: m.l, y: top - 8, 'class': 'viz-direct' }, s), p.label + ' (' + p.unit + ')', true);
-        yAxis(svg('g', null, s), dom, y, m.l, m.l + iw);
-        if (p.bands) {
-          p.bands.forEach(function (b) {
-            var by = Math.round(y(b)) + 0.5;
-            svg('line', { x1: m.l, x2: m.l + iw, y1: by, y2: by, stroke: C.axis, 'stroke-width': 1, 'shape-rendering': 'crispEdges' }, s);
-          });
+  // ------------------------------------------------------------------ monthly series with the El Nino and La Nina periods
+  function monthlyChart(plot, k) {
+    var d = DATA.monthly, n = d.date.length, MONTHS = 'January February March April May June July August September October November December'.split(' ');
+    var o = { growth: ['ppm month⁻¹', 'Monthly CO₂ growth rate', 3], oni: ['°C', 'Oceanic Niño Index', 2], temp: ['°C', 'Global temperature anomaly', 2] }[k];
+    chart(plot, {
+      height: 270, unit: o[0], label: o[1], pad: 0.8,
+      n: function () { return n; },
+      domain: function () { var v = d[k].filter(isNum); return niceDomain(Math.min.apply(null, v), Math.max.apply(null, v), 5); },
+      draw: function (p) {
+        var phase = d.oni.map(function (v) { return Math.abs(v) < 0.5 ? 0 : v > 0 ? 1 : -1; }), w = p.x(1) - p.x(0), i, j;
+        for (i = 0; i < n; i = j) {        // five or more seasons in a row, as NOAA defines them
+          for (j = i + 1; j < n && phase[j] === phase[i]; j++);
+          if (phase[i] && j - i >= 5) svg('rect', { x: p.x(i) - w / 2, y: p.T, width: w * (j - i), height: p.B - p.T, fill: phase[i] > 0 ? '#fbeae6' : '#e8f0f8' }, p.back);
         }
-        var pts = [];
-        d.t.forEach(function (tt, i) { if (isNum(d[p.k][i])) pts.push(x(tt) + ',' + y(d[p.k][i])); });
-        svg('path', { d: 'M' + pts.join('L'), fill: 'none', stroke: p.color, 'stroke-width': 2, 'stroke-linejoin': 'round' }, s);
-      });
-      var y0 = Math.floor(t0), y1 = Math.floor(t1);
-      for (var yr = y0 + (t0 > y0 ? 1 : 0); yr <= y1; yr++) {
-        if (iw < 520 && yr % 2) continue;
-        svg('text', { x: x(yr), y: H - m.b + 18, 'text-anchor': 'middle', 'class': 'viz-tick' }, s).textContent = String(yr);
-      }
-      var cross = svg('line', { y1: m.t, y2: H - m.b, 'class': 'viz-crosshair', visibility: 'hidden' }, s);
-      var overlay = svg('rect', { x: m.l, y: m.t, width: iw, height: H - m.t - m.b, fill: 'transparent', tabindex: 0,
-        'class': 'viz-hit', 'aria-label': 'Chart area. Use left and right arrow keys to move between months.' }, s);
-      var cur = d.t.length - 1;
-      function show(i) {
-        cur = Math.max(0, Math.min(d.t.length - 1, i));
-        var xx = Math.round(x(d.t[cur])) + 0.5;
-        cross.setAttribute('x1', xx); cross.setAttribute('x2', xx); cross.setAttribute('visibility', 'visible');
-        tip.show(xx, m.t + 60, d.date[cur], panels.map(function (p) {
-          return { color: p.color, key: 'line', value: fmt(d[p.k][cur], p.d) + ' ' + p.unit, label: p.label };
-        }));
-      }
-      function hide() { cross.setAttribute('visibility', 'hidden'); tip.hide(); }
-      overlay.addEventListener('pointermove', function (ev) {
-        var r = s.getBoundingClientRect();
-        var tt = t0 + ((ev.clientX - r.left) * (W / r.width) - m.l) / iw * (t1 - t0);
-        var best = 0, bd = Infinity;
-        d.t.forEach(function (v, i) { var dd = Math.abs(v - tt); if (dd < bd) { bd = dd; best = i; } });
-        show(best);
-      });
-      overlay.addEventListener('pointerleave', hide);
-      overlay.addEventListener('focus', function () { show(cur); });
-      overlay.addEventListener('blur', hide);
-      overlay.addEventListener('keydown', function (ev) {
-        if (ev.key === 'ArrowLeft') { show(cur - 1); ev.preventDefault(); }
-        if (ev.key === 'ArrowRight') { show(cur + 1); ev.preventDefault(); }
-      });
-    }
-    wireTable(fig, function (box) {
-      table(box, 'Monthly values', ['Month', 'CO₂ growth (ppm month⁻¹)', 'ONI (°C)', 'Temperature anomaly (°C)'],
-        d.t.map(function (tt, i) { return [d.date[i], fmt(d.growth[i], 3), fmt(d.oni[i]), fmt(d.temp[i])]; }));
+        line(p, d[k], C.ink, 1.8);
+        var step = Math.ceil(38 / (12 * w));
+        for (i = 0; i < n; i += 12) if ((n / 12 - 1 - i / 12) % step === 0) p.tick(p.x(i + 5.5), d.date[i].slice(0, 4));
+      },
+      tip: function (i) { return [MONTHS[+d.date[i].slice(5, 7) - 1] + ' ' + d.date[i].slice(0, 4), [row(C.ink, 'line', fmt(d[k][i], o[2]) + ' ' + o[0], o[1])]]; }
     });
-    draw();
-    onResize(plot, draw);
   }
 
-  var builders = { budget: budgetChart, approach: approachChart, growth: growthChart, monthly: monthlyChart };
-  Array.prototype.forEach.call(document.querySelectorAll('[data-chart]'), function (fig) {
-    var b = builders[fig.getAttribute('data-chart')];
-    if (b) {
-      try { b(fig); } catch (err) { if (window.console) console.error('Chart failed:', err); }
-    }
+  var builders = { budget: budgetChart, sink: sinkChart, growth: growthChart, monthly: monthlyChart };
+  Array.prototype.forEach.call(document.querySelectorAll('[data-chart]'), function (plot) {
+    var k = plot.getAttribute('data-chart').split('-');
+    try { builders[k[0]](plot, k[1]); } catch (err) { if (window.console) console.error('Chart failed:', err); }
   });
 })();
